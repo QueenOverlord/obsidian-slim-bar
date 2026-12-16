@@ -677,7 +677,7 @@
   // ==================== EDITOR LOOK ====================
   const editorTheme = EditorView.theme(
     {
-      '&': { height: '100%', color: 'var(--text-main)', backgroundColor: 'transparent', fontSize: '13.5px' },
+      '&': { height: '100%', color: 'var(--text-main)', backgroundColor: 'transparent', fontSize: 'var(--note-font-size, 14px)' },
       '&.cm-focused': { outline: 'none' },
       '.cm-scroller': { fontFamily: 'var(--font-sans)', lineHeight: '1.6' },
       '.cm-content': { padding: '10px 0 28px', caretColor: 'var(--text-main)' },
@@ -801,6 +801,7 @@
     const previewOn = [livePreview, blockPreview];
     const undoHistory = new Compartment();
     let mode = 'normal';
+    let settling = null; // The line being held in place while the layout changes
 
     const view = new EditorView({
       parent,
@@ -831,6 +832,52 @@
       }),
     });
 
+    // Where a line sits on screen right now (real pixels, not estimates)
+    function screenTop(pos) {
+      const coords = view.coordsAtPos(pos, 1);
+      return coords ? coords.top - view.scrollDOM.getBoundingClientRect().top : null;
+    }
+
+    // Runs a change that alters line heights (mode, text size); the line at the top of the view stays there
+    function keepTopLine(change) {
+      const pad = view.documentPadding.top;
+      // Changes in quick succession (Ctrl + scroll) all hold the same line, so it doesn't drift
+      const hold = settling || (() => {
+        const scrollTop = view.scrollDOM.scrollTop;
+        const line = view.lineBlockAtHeight(scrollTop - pad);
+        const before = screenTop(line.from);
+        const hidden = before !== null ? -before : scrollTop - pad - line.top;
+        // As a share of the line's height: a long paragraph keeps the same words at the top
+        return { from: line.from, share: line.height ? hidden / line.height : 0 };
+      })();
+      if (hold.timer) clearTimeout(hold.timer);
+      settling = hold;
+
+      change();
+
+      // Once layout settles, measure where the line really is on screen and nudge the scroll
+      // until it sits where it was. (Runs outside CodeMirror's measure cycle, where
+      // its own scroll anchoring would undo it.)
+      let tries = 0;
+      let steady = 0; // CodeMirror can still shift things after the first good reading
+      const settle = () => {
+        const now = screenTop(hold.from);
+        const block = view.lineBlockAt(hold.from);
+        const offset = hold.share * block.height;
+        if (now === null) {
+          view.scrollDOM.scrollTop = block.top + pad + offset;
+        } else if (Math.abs(now + offset) >= 1) {
+          view.scrollDOM.scrollTop += now + offset;
+          steady = 0;
+        } else {
+          steady++;
+        }
+        if (++tries < 20 && steady < 3) hold.timer = setTimeout(settle, 16);
+        else settling = null;
+      };
+      hold.timer = setTimeout(settle, 0);
+    }
+
     return {
       getContent: () => view.state.doc.toString(),
 
@@ -855,6 +902,8 @@
 
       // A different note: fresh undo history (Ctrl+Z must not bring back the old note), back to the top
       loadDocument(text) {
+        if (settling) clearTimeout(settling.timer);
+        settling = null;
         this.setContent(text);
         view.dispatch({ effects: undoHistory.reconfigure([]) });
         view.dispatch({ effects: undoHistory.reconfigure(history()), selection: EditorSelection.cursor(0) });
@@ -871,40 +920,21 @@
 
       format: (action) => applyFormat(view, action),
 
-      // Normal <-> Origin: same document, preview on/off, the line at the top of the view stays there
+      // Normal <-> Origin: same document, preview on/off
       setMode(nextMode) {
         if (nextMode === mode) return;
         mode = nextMode;
-        const pad = view.documentPadding.top;
-        const scrollTop = view.scrollDOM.scrollTop;
-        const anchor = view.lineBlockAtHeight(scrollTop - pad);
-        // Where the anchor line sits on screen right now (real pixels, not estimates)
-        const screenTop = (pos) => {
-          const coords = view.coordsAtPos(pos, 1);
-          return coords ? coords.top - view.scrollDOM.getBoundingClientRect().top : null;
-        };
-        const before = screenTop(anchor.from);
-        const offset = before !== null ? -before : scrollTop - pad - anchor.top;
+        keepTopLine(() => {
+          parent.classList.toggle('is-origin', mode === 'origin');
+          view.dispatch({ effects: preview.reconfigure(mode === 'origin' ? [] : previewOn) });
+        });
+      },
 
-        parent.classList.toggle('is-origin', mode === 'origin');
-        view.dispatch({ effects: preview.reconfigure(mode === 'origin' ? [] : previewOn) });
-
-        // Line heights change between modes, so once layout settles, measure where the anchor
-        // line really is on screen and nudge the scroll until it sits exactly where it was.
-        // (Runs outside CodeMirror's measure cycle, where its own scroll anchoring would undo it.)
-        let tries = 0;
-        const settle = () => {
-          const now = screenTop(anchor.from);
-          if (now === null) {
-            view.scrollDOM.scrollTop = view.lineBlockAt(anchor.from).top + pad + offset;
-          } else {
-            const delta = now + offset;
-            if (Math.abs(delta) < 1) return;
-            view.scrollDOM.scrollTop += delta;
-          }
-          if (++tries < 6) setTimeout(settle, 16);
-        };
-        setTimeout(settle, 0);
+      setFontSize(px) {
+        keepTopLine(() => {
+          parent.style.setProperty('--note-font-size', `${px}px`);
+          view.requestMeasure();
+        });
       },
     };
   }

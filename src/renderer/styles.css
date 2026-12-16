@@ -4,16 +4,16 @@
    The same blocks also color the swatch previews in Setup, which carry their own data-theme.
    --md-* tokens are the Markdown roles: headings, bold, italic, links, code, bullets, done, quotes. */
 
-/* Dark (default): calm graphite, purple accent, soft pastel Markdown */
+/* Dark (default): neutral gray, purple accent, soft pastel Markdown */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-primary: #16161e;
-  --bg-secondary: #1c1d26;
-  --bg-elevated: #24252f;
-  --bg-raised: #24252f;
-  --bg-input: #1c1d26;
+  --bg-primary: #1b1b1b;
+  --bg-secondary: #232323;
+  --bg-elevated: #2d2d2d;
+  --bg-raised: #2d2d2d;
+  --bg-input: #232323;
   --bg-hover: rgba(255, 255, 255, 0.06);
   --bg-hover-soft: rgba(255, 255, 255, 0.025);
 
@@ -31,7 +31,7 @@
 
   --text-main: #e4e4ef;
   --text-muted: #9496a8;
-  --text-dim: #636578;
+  --text-dim: #7d7f91;
 
   --md-h1: #c4b5fd;
   --md-h2: #a5b4fc;
@@ -128,15 +128,15 @@
   --md-quote: #6b6c7a;
 }
 
-/* Dracula (draculatheme.com/spec) */
+/* Dracula (draculatheme.com/spec), on neutral gray instead of its blue-purple */
 [data-theme="dracula"] {
   color-scheme: dark;
 
-  --bg-primary: #282a36;
-  --bg-secondary: #21222c;
-  --bg-elevated: #44475a;
-  --bg-raised: #44475a;
-  --bg-input: #21222c;
+  --bg-primary: #242424;
+  --bg-secondary: #1d1d1d;
+  --bg-elevated: #3a3a3a;
+  --bg-raised: #3a3a3a;
+  --bg-input: #1d1d1d;
   --bg-hover: rgba(248, 248, 242, 0.07);
   --bg-hover-soft: rgba(248, 248, 242, 0.03);
 
@@ -149,12 +149,12 @@
   --accent-soft: rgba(189, 147, 249, 0.16);
   --accent-ring: rgba(189, 147, 249, 0.36);
   --accent-text: #bd93f9;
-  --selection: rgba(68, 71, 90, 0.9);
-  --on-accent: #282a36;
+  --selection: rgba(189, 147, 249, 0.28);
+  --on-accent: #242424;
 
   --text-main: #f8f8f2;
   --text-muted: #a9abc0;
-  --text-dim: #6272a4;
+  --text-dim: #8794c2;
 
   --md-h1: #bd93f9;
   --md-h2: #ff79c6;
@@ -165,7 +165,7 @@
   --md-code: #50fa7b;
   --md-bullet: #ff79c6;
   --md-done: #50fa7b;
-  --md-quote: #6272a4;
+  --md-quote: #8794c2;
 
   --success: #50fa7b;
   --success-ring: rgba(80, 250, 123, 0.28);
@@ -454,15 +454,15 @@
   --danger-text: #ff6b5e;
 }
 
-/* Howl's Castle: night sky over the wildflower fields (Ghibli palette: Cotton Cloud, Misty, Totoro, Ponyo, Bright, Grassy Field) */
+/* Howl's Castle: neutral gray, with the sky and wildflower colors in the text (Ghibli palette: Cotton Cloud, Misty, Totoro, Ponyo, Bright, Grassy Field) */
 [data-theme="howl"] {
   color-scheme: dark;
 
-  --bg-primary: #0f1e26;
-  --bg-secondary: #15272f;
-  --bg-elevated: #1d323c;
-  --bg-raised: #1d323c;
-  --bg-input: #15272f;
+  --bg-primary: #1e1e1e;
+  --bg-secondary: #262626;
+  --bg-elevated: #303030;
+  --bg-raised: #303030;
+  --bg-input: #262626;
   --bg-hover: rgba(240, 238, 221, 0.07);
   --bg-hover-soft: rgba(240, 238, 221, 0.03);
 
@@ -500,15 +500,15 @@
   --danger-text: #f2a5a3;
 }
 
-/* Iris Garden (Monet): violet-brown shade, Mountbatten pink, moss, moonstone (Caput Mortuum and Violet as the dark tones) */
+/* Iris Garden (Monet): neutral gray, Mountbatten pink, moss, moonstone (Caput Mortuum and Violet as the dark tones) */
 [data-theme="iris"] {
   color-scheme: dark;
 
-  --bg-primary: #1f1622;
-  --bg-secondary: #2a1e2d;
-  --bg-elevated: #352638;
-  --bg-raised: #352638;
-  --bg-input: #2a1e2d;
+  --bg-primary: #212121;
+  --bg-secondary: #292929;
+  --bg-elevated: #333333;
+  --bg-raised: #333333;
+  --bg-input: #292929;
   --bg-hover: rgba(234, 221, 227, 0.07);
   --bg-hover-soft: rgba(234, 221, 227, 0.03);
 
@@ -522,11 +522,11 @@
   --accent-ring: rgba(92, 154, 166, 0.4);
   --accent-text: #7fb6c0;
   --selection: rgba(102, 61, 101, 0.55);
-  --on-accent: #1f1622;
+  --on-accent: #212121;
 
   --text-main: #eadde3;
   --text-muted: #c8b6bf;
-  --text-dim: #8c7a85;
+  --text-dim: #9c8a95;
 
   --md-h1: #b892a3;
   --md-h2: #9c9a4e;
@@ -536,7 +536,7 @@
   --md-link: #7fb6c0;
   --md-code: #9c9a4e;
   --md-bullet: #b5574e;
-  --md-done: #8c7a85;
+  --md-done: #9c8a95;
   --md-quote: #b3a2ab;
 
   --success: #9c9a4e;
@@ -1320,7 +1320,7 @@ body.mode-slim .expanded-workspace {
 
 .editor-host.is-origin .cm-editor .cm-scroller {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 0.96em;
 }
 
 /* Live preview: headings */
@@ -1479,10 +1479,10 @@ body.mode-slim .expanded-workspace {
 }
 
 .cm-lp-checkbox {
-  width: 14px;
-  height: 14px;
+  width: var(--note-font-size, 14px);
+  height: var(--note-font-size, 14px);
   margin: 0 6px 0 0;
-  vertical-align: -2px;
+  vertical-align: calc(var(--note-font-size, 14px) * -0.14);
   accent-color: var(--md-done);
   cursor: pointer;
   user-select: none;
@@ -2403,7 +2403,42 @@ kbd {
   background: var(--accent-hover);
 }
 
-@container footer (max-width: 320px) {
+/* Note text size: A− 14 A+ */
+.font-control {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.font-btn {
+  height: 20px;
+  min-width: 24px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.font-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.font-btn:focus-visible { outline: 1px solid var(--border-focus); }
+.font-btn:disabled { opacity: 0.4; cursor: default; }
+.font-size-value { font-variant-numeric: tabular-nums; }
+
+@container footer (max-width: 390px) {
   .word-counter,
   .opacity-label { display: none; }
+}
+
+/* Too narrow for the buttons: Ctrl + scroll and the shortcuts still work */
+@container footer (max-width: 235px) {
+  .font-control { display: none; }
 }

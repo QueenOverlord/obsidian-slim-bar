@@ -85,6 +85,9 @@ function createMainWindow() {
 
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 
+  // Chromium remembers its whole-window zoom between runs; the note has its own text size instead
+  mainWindow.webContents.on('did-finish-load', () => mainWindow.webContents.setZoomFactor(1));
+
   // Show once the page has applied its theme (no empty or wrong-color flash); the setup panel always shows.
   // ready-to-show is a fallback in case the page never reports in.
   let shownOnce = false;
@@ -560,6 +563,12 @@ function setupIpcHandlers() {
     const clamped = Math.max(0.2, Math.min(1.0, Number(opacity) || 1.0));
     settingsStore.update({ opacity: clamped });
     return { opacity: clamped };
+  });
+
+  ipcMain.handle('window:set-font-size', (_e, size) => {
+    const fontSize = Math.max(10, Math.min(28, Math.round(Number(size)) || 14));
+    settingsStore.update({ fontSize });
+    return { fontSize };
   });
 
   ipcMain.handle('window:hide', () => {

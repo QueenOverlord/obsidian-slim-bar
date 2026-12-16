@@ -70,6 +70,9 @@
   const saveIndicator = document.getElementById('save-indicator');
   const wordCounter = document.getElementById('word-counter');
   const opacitySlider = document.getElementById('opacity-slider');
+  const btnFontSmaller = document.getElementById('btn-font-smaller');
+  const btnFontReset = document.getElementById('btn-font-reset');
+  const btnFontLarger = document.getElementById('btn-font-larger');
 
   let currentState = null;
   let loadedNotePath = null;
@@ -81,6 +84,12 @@
     onEscape: () => api.toggleExpand(false),
     onOpenLink: (kind, value) => api.openLink(kind, value),
   });
+
+  const FONT_MIN = 10;
+  const FONT_MAX = 28;
+  const FONT_DEFAULT = 14;
+  let fontSize = null;
+  let fontSaveTimeout = null;
 
   let recordingBox = null;
   let saveTimeout = null;
@@ -283,6 +292,29 @@
     const savedOpacity =
       settings.opacity === undefined || settings.opacity === 0.96 ? 1 : Number(settings.opacity);
     applyOpacityVisual(savedOpacity);
+    // While a new size is waiting to save, it is newer than the saved one
+    if (!fontSaveTimeout) applyFontSize(settings.fontSize);
+  }
+
+  function applyFontSize(value) {
+    const next = Math.max(FONT_MIN, Math.min(FONT_MAX, Math.round(Number(value)) || FONT_DEFAULT));
+    if (next === fontSize) return false;
+    fontSize = next;
+    editor.setFontSize(next);
+    btnFontReset.textContent = String(next);
+    btnFontSmaller.disabled = next === FONT_MIN;
+    btnFontLarger.disabled = next === FONT_MAX;
+    return true;
+  }
+
+  // Changes right away; saved once the scrolling or clicking stops
+  function changeFontSize(value) {
+    if (!applyFontSize(value)) return;
+    clearTimeout(fontSaveTimeout);
+    fontSaveTimeout = setTimeout(async () => {
+      await api.setFontSize(fontSize);
+      fontSaveTimeout = null;
+    }, 250);
   }
 
   function applyOpacityVisual(val) {
@@ -897,7 +929,36 @@
       api.setOpacity(val);
     });
 
-    // 15. Main Process Events
+    // 15. Note text size: footer buttons, Ctrl + scroll over the note, Ctrl + / - / 0
+    btnFontSmaller.addEventListener('click', () => changeFontSize(fontSize - 1));
+    btnFontLarger.addEventListener('click', () => changeFontSize(fontSize + 1));
+    btnFontReset.addEventListener('click', () => changeFontSize(FONT_DEFAULT));
+
+    let wheelTravel = 0;
+    editorHost.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      // A mouse notch is one step; a touchpad sends many small moves that add up to one
+      if (Math.sign(e.deltaY) !== Math.sign(wheelTravel)) wheelTravel = 0;
+      wheelTravel += e.deltaY;
+      if (Math.abs(wheelTravel) < 40) return;
+      changeFontSize(fontSize - Math.sign(wheelTravel));
+      wheelTravel = 0;
+    }, { passive: false });
+
+    document.addEventListener('keydown', (e) => {
+      if (!e.ctrlKey || e.altKey || e.metaKey || recordingBox) return;
+      const isLarger = e.key === '+' || e.key === '=';
+      const isSmaller = e.key === '-' || e.key === '_';
+      if (!isLarger && !isSmaller && e.key !== '0') return;
+      e.preventDefault(); // Electron's own zoom would scale the whole window
+      if (!currentState || !currentState.settings.isExpanded || !setupPanel.classList.contains('hidden')) return;
+      if (isLarger) changeFontSize(fontSize + 1);
+      else if (isSmaller) changeFontSize(fontSize - 1);
+      else changeFontSize(FONT_DEFAULT);
+    }, true);
+
+    // 16. Main Process Events
     api.onStateChanged((newState) => {
       applyState(newState, false);
     });

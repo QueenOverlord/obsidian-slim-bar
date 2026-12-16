@@ -12,6 +12,7 @@ Press a hotkey from anywhere, type a thought, press `Enter`. It lands in your no
 - **Favorite notes:** keep up to 10 notes (one per project, say) and switch between them from the note name in the bar.
 - **Live sync:** saves as you type and picks up edits you make in Obsidian.
 - **Pin on top:** keep it above every window, or let it sit behind like a normal app.
+- **Text size:** `Ctrl` + scroll over the note, or the `A−` / `A+` buttons next to the opacity slider (10 to 28px, remembered).
 - **Opacity slider:** fade the bar so it doesn't cover what you're working on.
 - **Themes:** Dark, Light, Dracula, Solarized Light, DedSec, Cyberpunk 2077, Akira, Persona 5 Royal, Cassette (retro tape), Howl's Castle, Iris Garden (Monet), Maomao (The Apothecary Diaries), or Auto to follow Windows. Headings, links, code and tasks each get their own color.
 - **Your own themes, as many as you want:** make them in the app by picking colors or pasting hex codes, or bring your own snippets as `.css` files. You can also edit the files directly. See [Your own themes](#your-own-themes).
@@ -48,6 +49,8 @@ You'll find it in the Start Menu as **Obsidian Slim Bar**.
 | Add a line to your note | Type in the bar, press `Enter` |
 | Open the full editor | Chevron button, or `↓` in the quick-capture box |
 | Collapse back to the slim bar | `Esc` in the editor |
+| Make the note text larger / smaller | `Ctrl` + scroll, `Ctrl` + `+` / `-`, or `A−` / `A+` at the bottom |
+| Back to the default text size | `Ctrl+0`, or click the number between `A−` and `A+` |
 | Pin / unpin on top | Pin button, or `Alt+Shift+P` |
 | Open the note in Obsidian | Arrow button in the bar |
 | Switch to another favorite note | Click the note name, then pick a note |

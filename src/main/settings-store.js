@@ -26,6 +26,7 @@ const DEFAULT_SETTINGS = {
   isPinned: true,             // Always on Top
   isExpanded: false,          // Starts as Slim Bar once configured
   opacity: 1,                 // Window opacity (0.2 to 1.0)
+  fontSize: 14,               // Note text size in px (10 to 28)
   slimHeight: 44,             // Height in px when collapsed into Slim Bar
   expandedHeight: 390,        // Height in px when expanded (or in Setup Wizard)
   windowWidth: 560,           // Width of the bar/pad

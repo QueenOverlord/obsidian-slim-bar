@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('slimBarAPI', {
   togglePin: () => ipcRenderer.invoke('window:toggle-pin'),
   toggleExpand: (forceState) => ipcRenderer.invoke('window:toggle-expand', forceState),
   setOpacity: (opacity) => ipcRenderer.invoke('window:set-opacity', opacity),
+  setFontSize: (size) => ipcRenderer.invoke('window:set-font-size', size),
   minimizeOrHide: () => ipcRenderer.invoke('window:hide'),
   quitApp: () => ipcRenderer.invoke('window:quit'),
   quickCaptureDone: () => ipcRenderer.invoke('window:quick-capture-done'),
