@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { app, shell } = require('electron');
+const { t } = require('../i18n');
 
 const BASIC_KEYS = ['bg', 'text', 'accent', 'h1', 'h2', 'h3', 'bold', 'italic', 'link', 'code', 'bullet', 'done'];
 const COLOR_RE = /^(#[0-9a-f]{3,8}|(rgb|rgba|hsl|hsla)\([^()]*\)|transparent)$/i;
@@ -23,7 +24,7 @@ function slug(name) {
       .trim()
       .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
       .replace(/\s+/g, ' ')
-      .slice(0, 60) || 'My theme'
+      .slice(0, 60) || t('My theme')
   );
 }
 
@@ -92,7 +93,7 @@ class ThemeStore {
   // Changes colors in place, so your own comments and extra tokens stay as they are
   save(id, colors) {
     const file = this._file(id);
-    if (!file || !fs.existsSync(file)) return { ok: false, error: 'Theme file not found' };
+    if (!file || !fs.existsSync(file)) return { ok: false, error: t('Theme file not found') };
     let text = fs.readFileSync(file, 'utf-8');
     const missing = [];
     for (const [key, value] of Object.entries(colors || {})) {
@@ -113,7 +114,7 @@ class ThemeStore {
 
   rename(id, name) {
     const file = this._file(id);
-    if (!file || !fs.existsSync(file)) return { ok: false, error: 'Theme file not found' };
+    if (!file || !fs.existsSync(file)) return { ok: false, error: t('Theme file not found') };
     const clean = slug(name);
     let text = fs.readFileSync(file, 'utf-8');
     text = NAME_RE.test(text) ? text.replace(NAME_RE, `/* Theme: ${clean} */`) : `/* Theme: ${clean} */\n${text}`;
@@ -125,8 +126,8 @@ class ThemeStore {
 
   duplicate(id) {
     const file = this._file(id);
-    if (!file || !fs.existsSync(file)) return { ok: false, error: 'Theme file not found' };
-    const name = `${this.parse(id).name} copy`;
+    if (!file || !fs.existsSync(file)) return { ok: false, error: t('Theme file not found') };
+    const name = t('{name} copy', { name: this.parse(id).name });
     const next = this._uniqueId(name);
     let text = fs.readFileSync(file, 'utf-8');
     text = NAME_RE.test(text) ? text.replace(NAME_RE, `/* Theme: ${name} */`) : `/* Theme: ${name} */\n${text}`;
@@ -137,7 +138,7 @@ class ThemeStore {
   // Goes to the Recycle Bin, so a deleted theme can still be brought back
   async remove(id) {
     const file = this._file(id);
-    if (!file || !fs.existsSync(file)) return { ok: false, error: 'Theme file not found' };
+    if (!file || !fs.existsSync(file)) return { ok: false, error: t('Theme file not found') };
     await shell.trashItem(file);
     return { ok: true };
   }

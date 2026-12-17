@@ -2,6 +2,8 @@
   const api = window.slimBarAPI;
   const mdHelper = window.MarkdownHelper;
   const themes = window.ThemeManager;
+  const i18n = window.I18n;
+  const { t } = i18n;
 
   // DOM Elements — Slim Bar Header
   const body = document.body;
@@ -58,6 +60,7 @@
   const btnThemeDuplicate = document.getElementById('btn-theme-duplicate');
   const btnCustomFromTheme = document.getElementById('btn-custom-from-theme');
   const btnThemeDelete = document.getElementById('btn-theme-delete');
+  const openPositionInputs = document.querySelectorAll('input[name="open-position"]');
   const checkboxOpenAtLogin = document.getElementById('checkbox-open-at-login');
   const btnSaveSetup = document.getElementById('btn-save-setup');
   const btnQuitApp = document.getElementById('btn-quit-app');
@@ -76,6 +79,12 @@
 
   let currentState = null;
   let loadedNotePath = null;
+
+  // Last spot in each note (path -> { line, share, cursor }). Not tracked while the note is
+  // collapsed or being moved into place, so the spot you left isn't overwritten.
+  let notePlaces = null;
+  let trackingPlace = false;
+  let placeTimeout = null;
   let noteMenuOpen = false;
 
   // One CodeMirror editor for both Normal (live preview) and Origin (raw) modes
@@ -83,6 +92,7 @@
     onChange: () => scheduleSave(),
     onEscape: () => api.toggleExpand(false),
     onOpenLink: (kind, value) => api.openLink(kind, value),
+    onMove: () => rememberPlace(),
   });
 
   const FONT_MIN = 10;
@@ -151,7 +161,68 @@
     applyState(await api.updateSettings({ theme }), false);
   }
 
+  // ==================== LANGUAGE ====================
+  // Fixed texts in the page, found once while they are still in English
+  const TEXT_ATTRIBUTES = ['title', 'placeholder', 'aria-label'];
+  const fixedTexts = [];
+  let shownLanguage = 'en';
+
+  function collectFixedTexts() {
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const text = node.data.trim();
+      if (i18n.isKnown(text)) fixedTexts.push(() => { node.data = t(text); });
+    }
+    body.querySelectorAll(TEXT_ATTRIBUTES.map((name) => `[${name}]`).join()).forEach((el) => {
+      TEXT_ATTRIBUTES.forEach((name) => {
+        const text = el.getAttribute(name);
+        if (i18n.isKnown(text)) fixedTexts.push(() => el.setAttribute(name, t(text)));
+      });
+    });
+  }
+
+  // Runs before the rest of applyState, which fills in the texts that change
+  function applyLanguage(language) {
+    if (language === shownLanguage) return;
+    shownLanguage = language;
+    i18n.setLanguage(language);
+    document.documentElement.lang = language;
+    fixedTexts.forEach((update) => update());
+    editor.refreshTexts();
+    setSaveStatus('Synced');
+    updateWordCount();
+  }
+
+  // ==================== WHERE THE NOTE OPENS ====================
+  // Called on every scroll and cursor move; reads the spot once things pause for a moment
+  function rememberPlace() {
+    clearTimeout(placeTimeout);
+    placeTimeout = setTimeout(() => {
+      if (!trackingPlace || !editor.isShown()) return;
+      const place = editor.getPlace();
+      notePlaces[loadedNotePath] = place;
+      api.saveNotePlace(loadedNotePath, place);
+    }, 80);
+  }
+
+  function goToOpenPosition(keepPlace = false, tries = 0) {
+    if (!currentState.settings.isExpanded) return;
+    // The window can still be growing from the slim bar
+    if (!editor.isShown()) {
+      if (tries < 60) setTimeout(() => goToOpenPosition(keepPlace, tries + 1), 16);
+      return;
+    }
+    const position = keepPlace ? 'last' : currentState.settings.openPosition;
+    const place = notePlaces[loadedNotePath];
+    if (position === 'end') editor.goToEnd();
+    else if (position === 'last' && place) editor.goToPlace(place);
+    else editor.goToTop();
+    trackingPlace = true;
+  }
+
   async function init() {
+    collectFixedTexts();
     const state = await api.getState();
     applyState(state, true);
 
@@ -189,7 +260,7 @@
   }
 
   function setRecorderHint(box, text, stateClass) {
-    box.title = stateClass === 'is-error' ? `${text}. Pick another shortcut.` : '';
+    box.title = stateClass === 'is-error' ? t('{error}. Pick another shortcut.', { error: text }) : '';
     const wrap = box.querySelector('.recorder-hint-wrap');
     wrap.classList.remove('is-ok', 'is-error');
     if (stateClass) wrap.classList.add(stateClass);
@@ -201,6 +272,8 @@
     const wasExpanded = currentState ? currentState.settings.isExpanded : null;
     currentState = state;
     const { settings, note } = state;
+    if (!notePlaces) notePlaces = { ...settings.notePlaces };
+    applyLanguage(settings.language);
 
     // Expanding or collapsing resizes the window, so an open note menu closes
     if (noteMenuOpen && wasExpanded !== settings.isExpanded) closeNoteMenu();
@@ -210,6 +283,7 @@
       body.classList.remove('mode-slim');
       body.classList.add('mode-expanded');
     } else {
+      trackingPlace = false; // until the note is opened again (onNoteOpened)
       body.classList.add('mode-slim');
       body.classList.remove('mode-expanded');
       setupPanel.classList.add('hidden');
@@ -227,7 +301,7 @@
     // 3. Single .md Note status
     if (note) {
       activeNoteNameEl.textContent = (note.fileName || 'Scratchpad.md').replace(/\.md$/i, '');
-      btnNoteBadge.title = `Switch note · ${note.path}`;
+      btnNoteBadge.title = t('Switch note · {path}', { path: note.path });
       if (note.isConnectedToVault) {
         vaultStatusDot.classList.remove('disconnected');
         vaultStatusDot.classList.add('connected');
@@ -241,8 +315,10 @@
       }
 
       if (note.path !== loadedNotePath) {
+        trackingPlace = false;
         loadedNotePath = note.path;
         editor.loadDocument(note.content || '');
+        goToOpenPosition();
         updateWordCount();
       } else if (forceContentReload || !editor.hasFocus()) {
         setDocumentContent(note.content || '');
@@ -262,10 +338,10 @@
       const error = hotkeyErrors[box.dataset.hotkey];
       renderHotkeyCaps(box, settings[box.dataset.hotkey]);
       box.classList.toggle('has-error', Boolean(error));
-      setRecorderHint(box, error || 'Click to change', error ? 'is-error' : null);
+      setRecorderHint(box, error || t('Click to change'), error ? 'is-error' : null);
     });
-    quickCaptureInput.title = `Type + Enter to add a line (${settings.universalHotkey} to expand)`;
-    btnExpand.title = `Expand / collapse (${settings.universalHotkey})`;
+    quickCaptureInput.title = t('Type + Enter to add a line ({hotkey} to expand)', { hotkey: settings.universalHotkey });
+    btnExpand.title = t('Expand / collapse ({hotkey})', { hotkey: settings.universalHotkey });
 
     // 5. Theme picker + My themes + the selected personal theme's editor
     const theme = settings.theme || 'system';
@@ -282,12 +358,18 @@
     customThemeEditor.classList.toggle('hidden', !userTheme);
     if (userTheme) {
       if (document.activeElement !== userThemeName) userThemeName.value = userTheme.name;
-      userThemeFile.textContent = `Saved in themes\\${userTheme.id}. You can also edit that file directly.`;
-      userThemeWarning.textContent = `Skipped, not a color: ${userTheme.skipped.join(', ')}`;
+      userThemeFile.textContent = t('Saved in {file}. You can also edit that file directly.', { file: `themes\\${userTheme.id}` });
+      userThemeWarning.textContent = t('Skipped, not a color: {list}', { list: userTheme.skipped.join(', ') });
       userThemeWarning.classList.toggle('hidden', !userTheme.skipped.length);
       if (!customSaveTimeout) customEditor.setValues(themes.colorsOf(userTheme));
     }
 
+    document.querySelectorAll('[data-language]').forEach((btn) => {
+      const isActive = btn.dataset.language === settings.language;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-checked', String(isActive));
+    });
+    openPositionInputs.forEach((input) => { input.checked = input.value === settings.openPosition; });
     checkboxOpenAtLogin.checked = Boolean(settings.openAtLogin);
     const savedOpacity =
       settings.opacity === undefined || settings.opacity === 0.96 ? 1 : Number(settings.opacity);
@@ -367,7 +449,7 @@
       item.type = 'button';
       item.className = 'note-menu-item';
       item.disabled = !fav.exists;
-      item.title = fav.exists ? fav.path : `File not found: ${fav.path}`;
+      item.title = fav.exists ? fav.path : t('File not found: {path}', { path: fav.path });
       item.innerHTML = '<svg class="icon icon-sm note-menu-check"><use href="#i-check"/></svg>';
       const name = document.createElement('span');
       name.className = 'note-menu-name';
@@ -378,7 +460,7 @@
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'note-menu-remove';
-      remove.title = 'Remove from favorites (the file is kept)';
+      remove.title = t('Remove from favorites (the file is kept)');
       remove.innerHTML = '<svg class="icon icon-sm"><use href="#i-x"/></svg>';
       remove.addEventListener('click', () => removeFavorite(fav));
 
@@ -391,7 +473,7 @@
   }
 
   function showNoteMenuError(text) {
-    noteMenuError.textContent = text || 'Something went wrong';
+    noteMenuError.textContent = text || t('Something went wrong');
     noteMenuError.classList.remove('hidden');
     fitNoteMenu();
   }
@@ -484,7 +566,7 @@
 
       const text = document.createElement('div');
       text.className = 'fav-row-text';
-      text.title = fav.exists ? fav.path : `File not found: ${fav.path}`;
+      text.title = fav.exists ? fav.path : t('File not found: {path}', { path: fav.path });
       const name = document.createElement('span');
       name.className = 'fav-row-name';
       name.textContent = fav.name;
@@ -496,9 +578,9 @@
       const isFirst = index === 0;
       row.append(
         text,
-        favIconButton('i-arrow-top', 'Move to the top', () => moveFavorite(index, 0), isFirst),
-        favIconButton('i-arrow-up', 'Move up one', () => moveFavorite(index, index - 1), isFirst),
-        favIconButton('i-x', 'Remove from favorites (the file is kept)', () => removeFavorite(fav))
+        favIconButton('i-arrow-top', t('Move to the top'), () => moveFavorite(index, 0), isFirst),
+        favIconButton('i-arrow-up', t('Move up one'), () => moveFavorite(index, index - 1), isFirst),
+        favIconButton('i-x', t('Remove from favorites (the file is kept)'), () => removeFavorite(fav))
       );
       row.lastChild.classList.add('is-remove');
       favManagerList.appendChild(row);
@@ -518,7 +600,7 @@
   }
 
   function setSaveStatus(text, stateClass) {
-    saveIndicator.textContent = text;
+    saveIndicator.textContent = t(text);
     saveIndicator.classList.remove('is-saving', 'is-error');
     if (stateClass) saveIndicator.classList.add(stateClass);
   }
@@ -527,7 +609,7 @@
     const text = editor.getContent().trim();
     const words = text ? text.split(/\s+/).length : 0;
     const lineCount = text ? text.split('\n').length : 0;
-    wordCounter.textContent = `${words} words · ${lineCount} lines`;
+    wordCounter.textContent = t('{words} words · {lines} lines', { words, lines: lineCount });
   }
 
   // Physical keys (e.code), so the shortcut is the same on any keyboard layout (ABNT2, US, …)
@@ -564,9 +646,9 @@
     if (['Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'OS'].includes(e.key)) return { waiting: mods };
 
     const key = keyFromCode(e.code);
-    if (!key) return { error: "This key can't be used" };
+    if (!key) return { error: t("This key can't be used") };
     // Shift alone would block capital letters, so a shortcut needs Ctrl, Alt or Win (F-keys can go alone)
-    if (!/^F\d+$/.test(key) && !mods.some((m) => m !== 'Shift')) return { error: 'Add Ctrl, Alt or Win' };
+    if (!/^F\d+$/.test(key) && !mods.some((m) => m !== 'Shift')) return { error: t('Add Ctrl, Alt or Win') };
     return { accelerator: [...mods, key].join('+') };
   }
 
@@ -577,7 +659,7 @@
     box.classList.add('recording');
     box.classList.remove('has-error');
     renderHotkeyCaps(box, '');
-    setRecorderHint(box, 'Press keys… (Esc cancels)');
+    setRecorderHint(box, t('Press keys… (Esc cancels)'));
     await api.suspendHotkeys();
   }
 
@@ -592,19 +674,19 @@
     recordingBox = null;
     box.classList.remove('recording');
     renderHotkeyCaps(box, accelerator);
-    setRecorderHint(box, 'Checking…');
+    setRecorderHint(box, t('Checking…'));
 
     const res = await api.setHotkey(box.dataset.hotkey, accelerator);
     if (res && res.ok) {
       applyState(res.state, false);
-      setRecorderHint(box, 'Saved', 'is-ok');
+      setRecorderHint(box, t('Saved'), 'is-ok');
       return;
     }
     // Not saved: the old shortcut is still active; show the rejected one with the reason
     applyState(await api.resumeHotkeys(), false);
     renderHotkeyCaps(box, accelerator);
     box.classList.add('has-error');
-    setRecorderHint(box, (res && res.error) || 'Not saved', 'is-error');
+    setRecorderHint(box, (res && res.error) || t('Not saved'), 'is-error');
   }
 
   async function openVisualSetupPanel() {
@@ -736,10 +818,10 @@
         const res = await api.resetHotkey(key);
         if (res && res.ok) {
           applyState(res.state, false);
-          setRecorderHint(box, 'Reset to default', 'is-ok');
+          setRecorderHint(box, t('Reset to default'), 'is-ok');
         } else {
           applyState(await api.resumeHotkeys(), false);
-          setRecorderHint(box, (res && res.error) || 'Not saved', 'is-error');
+          setRecorderHint(box, (res && res.error) || t('Not saved'), 'is-error');
         }
       });
     });
@@ -758,8 +840,8 @@
       const from = activeUserTheme();
       const colors = from ? themes.colorsOf(from) : themes.readTheme(theme);
       const names = new Set((currentState.userThemes || []).map((t) => t.name.toLowerCase()));
-      let name = 'My theme';
-      for (let n = 2; names.has(name.toLowerCase()); n++) name = `My theme ${n}`;
+      let name = t('My theme');
+      for (let n = 2; names.has(name.toLowerCase()); n++) name = `${t('My theme')} ${n}`;
       const res = await api.createTheme(name, colors);
       if (res.ok) await chooseTheme(`user:${res.id}`);
       userThemeName.focus();
@@ -810,9 +892,22 @@
 
     btnThemeDelete.addEventListener('click', async () => {
       const userTheme = activeUserTheme();
-      if (!userTheme || !window.confirm(`Delete "${userTheme.name}"? The file goes to the Recycle Bin.`)) return;
+      if (!userTheme || !window.confirm(t('Delete "{name}"? The file goes to the Recycle Bin.', { name: userTheme.name }))) return;
       const res = await api.deleteTheme(userTheme.id);
       applyState(res.state, false);
+    });
+
+    // 7d. Language and where the note opens: saved right away
+    document.querySelectorAll('[data-language]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        applyState(await api.updateSettings({ language: btn.dataset.language }), false);
+      });
+    });
+
+    openPositionInputs.forEach((input) => {
+      input.addEventListener('change', async () => {
+        applyState(await api.updateSettings({ openPosition: input.value }), false);
+      });
     });
 
     // 8. Save Visual Setup Panel
@@ -823,7 +918,7 @@
       if (chosenPath) {
         const check = await api.setNotePath(chosenPath);
         if (!check.ok) {
-          pathErrorMsg.textContent = check.error || 'Invalid file path';
+          pathErrorMsg.textContent = check.error || t('Invalid file path');
           pathErrorMsg.classList.remove('hidden');
           return;
         }
@@ -836,7 +931,7 @@
 
       applyState(updatedState, true);
       setupPanel.classList.add('hidden');
-      editor.focusEnd();
+      editor.focus();
     });
 
     btnQuitApp.addEventListener('click', async () => {
@@ -853,18 +948,17 @@
         if (res && res.ok) {
           setDocumentContent(res.content);
           quickCaptureInput.classList.add('flash-saved');
-          const oldPlaceholder = quickCaptureInput.placeholder;
-          quickCaptureInput.placeholder = 'Saved';
+          quickCaptureInput.placeholder = t('Saved');
           setTimeout(() => {
             quickCaptureInput.classList.remove('flash-saved');
-            quickCaptureInput.placeholder = oldPlaceholder;
+            quickCaptureInput.placeholder = t('Quick note…');
           }, 1200);
           // Opened with the Quick capture shortcut: show "Saved" for a moment, then put the window back
           setTimeout(() => api.quickCaptureDone(), 350);
         }
       } else if (e.key === 'ArrowDown' && !currentState.settings.isExpanded) {
         await api.toggleExpand(true);
-        editor.focusEnd();
+        editor.focus();
       } else if (e.key === 'Escape') {
         quickCaptureInput.blur();
         api.quickCaptureDone();
@@ -970,6 +1064,8 @@
       }
     });
 
+    api.onNoteOpened(({ keepPlace }) => goToOpenPosition(keepPlace));
+
     api.onQuickCapture(() => {
       closeNoteMenu();
       setupPanel.classList.add('hidden');
@@ -981,7 +1077,7 @@
       if (!setupPanel.classList.contains('hidden')) {
         inputNotePath.focus();
       } else if (currentState && currentState.settings.isExpanded) {
-        editor.focusEnd();
+        editor.focus();
       } else {
         quickCaptureInput.focus();
       }

@@ -157,7 +157,7 @@
 
       const picker = document.createElement('input');
       picker.type = 'color';
-      picker.title = `Pick ${label.toLowerCase()} color`;
+      picker.title = 'Pick a color';
 
       const hexInput = document.createElement('input');
       hexInput.type = 'text';

@@ -6,6 +6,9 @@ const DEFAULT_SETTINGS = {
   // First-Run Setup Wizard flag
   isConfigured: false,
 
+  // 'en' | 'pt-BR'; empty until the first start, which follows Windows' language
+  language: '',
+
   // Single .md Note Connection (inside Obsidian Vault or anywhere on disk)
   activeNotePath: '',
   favoriteNotes: [],          // Up to 10 .md paths, shown in the note pill's dropdown
@@ -21,6 +24,10 @@ const DEFAULT_SETTINGS = {
   theme: 'system',
   customTheme: null,          // Up to v1.4: the single Custom theme, moved to themes/Custom.css on first start
   themesMigrated: false,
+
+  // Where the note opens: 'top' | 'last' (where you left off) | 'end'
+  openPosition: 'top',
+  notePlaces: {},             // Last spot in each note, by path: { line, share, cursor }
 
   // Window Behavior & State
   isPinned: true,             // Always on Top

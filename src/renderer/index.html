@@ -110,6 +110,15 @@
           </button>
         </div>
 
+        <!-- LANGUAGE (applies instantly; each name is written in its own language) -->
+        <div class="setup-card language-row">
+          <span class="card-title">Language</span>
+          <div class="segmented" role="radiogroup" aria-label="Language">
+            <button class="segmented-btn" data-language="pt-BR" type="button" role="radio">Português (Brasil)</button>
+            <button class="segmented-btn" data-language="en" type="button" role="radio">English</button>
+          </div>
+        </div>
+
         <!-- CARD 1: .MD FILE SELECTION -->
         <div class="setup-card">
           <div class="card-title-row">
@@ -183,6 +192,32 @@
               </button>
             </div>
           </div>
+        </div>
+
+        <!-- WHERE THE NOTE OPENS (saved as soon as you pick) -->
+        <div class="setup-card" role="radiogroup" aria-label="When I open the bar">
+          <span class="card-title">When I open the bar</span>
+          <label class="checkbox-label">
+            <input type="radio" name="open-position" value="top" />
+            <div class="checkbox-text">
+              <strong>Start at the top</strong>
+              <span>Always open the note at the beginning.</span>
+            </div>
+          </label>
+          <label class="checkbox-label">
+            <input type="radio" name="open-position" value="last" />
+            <div class="checkbox-text">
+              <strong>Where I left off</strong>
+              <span>Go back to the same spot, for each note.</span>
+            </div>
+          </label>
+          <label class="checkbox-label">
+            <input type="radio" name="open-position" value="end" />
+            <div class="checkbox-text">
+              <strong>Go to the end</strong>
+              <span>Ready to add text after the last line.</span>
+            </div>
+          </label>
         </div>
 
         <!-- CARD 3: THEME (applies instantly; Auto follows Windows light/dark mode) -->
@@ -457,6 +492,7 @@
 
   <script src="./vendor/codemirror.js"></script>
   <script src="./vendor/katex/katex.min.js"></script>
+  <script src="../i18n.js"></script>
   <script src="./markdown-helper.js"></script>
   <script src="./theme-manager.js"></script>
   <script src="./app.js"></script>

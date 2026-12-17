@@ -13,6 +13,8 @@ Press a hotkey from anywhere, type a thought, press `Enter`. It lands in your no
 - **Live sync:** saves as you type and picks up edits you make in Obsidian.
 - **Pin on top:** keep it above every window, or let it sit behind like a normal app.
 - **Text size:** `Ctrl` + scroll over the note, or the `A−` / `A+` buttons next to the opacity slider (10 to 28px, remembered).
+- **Opens where you want:** at the top of the note (default), where you left off (remembered for each note, even after a restart), or at the end. If the bar was just sitting open behind another window, your place doesn't move.
+- **English and Português (Brasil):** follows your Windows display language on first start. Switch any time in Setup.
 - **Opacity slider:** fade the bar so it doesn't cover what you're working on.
 - **Themes:** Dark, Light, Dracula, Solarized Light, DedSec, Cyberpunk 2077, Akira, Persona 5 Royal, Cassette (retro tape), Howl's Castle, Iris Garden (Monet), Maomao (The Apothecary Diaries), or Auto to follow Windows. Headings, links, code and tasks each get their own color.
 - **Your own themes, as many as you want:** make them in the app by picking colors or pasting hex codes, or bring your own snippets as `.css` files. You can also edit the files directly. See [Your own themes](#your-own-themes).
@@ -56,7 +58,8 @@ You'll find it in the Start Menu as **Obsidian Slim Bar**.
 | Switch to another favorite note | Click the note name, then pick a note |
 | Add / remove a favorite | Note name → **Add current note** or **Add another note…**; hover a note and click `×` to remove it (the file is kept) |
 | Reorder or clean up favorites | Settings → **Favorites**: `⤒` to the top, `↑` up one, `×` remove, or **Sort A–Z** |
-| Change note, shortcuts or theme | Settings button |
+| Change note, shortcuts, theme or language | Settings button |
+| Choose where the note opens (top, last spot or end) | Settings → **When I open the bar** |
 | Hide to the tray | Minus button (the tray icon brings it back) |
 | Quit completely | Tray icon → **Quit Completely**, or **Quit** in Setup |
 
@@ -133,6 +136,7 @@ obsidian-slim-bar/
 ├── scripts/
 │   └── codemirror-entry.mjs   # How the bundled editor is built
 └── src/
+    ├── i18n.js                # All texts in Portuguese; the English text is the key
     ├── main/
     │   ├── main.js            # Window, always-on-top, tray, global hotkeys, start with Windows
     │   ├── vault-bridge.js    # Reads/writes the .md note and watches it for changes

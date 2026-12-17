@@ -20,6 +20,8 @@
   // Folds or unfolds the callout whose title line starts at this position
   const FoldToggle = Annotation.define();
 
+  const { t } = window.I18n;
+
   // ==================== WIDGETS ====================
   class BulletWidget extends WidgetType {
     eq() { return true; }
@@ -90,20 +92,20 @@
       const btn = document.createElement('button');
       btn.className = 'cm-lp-codeblock-copy';
       btn.type = 'button';
-      btn.title = 'Copy block';
-      btn.textContent = 'Copy';
+      btn.title = t('Copy block');
+      btn.textContent = t('Copy');
       btn.addEventListener('mousedown', (e) => e.preventDefault()); // keep the cursor where it is
       btn.addEventListener('click', async (e) => {
         e.preventDefault();
         try {
           await window.slimBarAPI.copyText(this.text);
-          btn.textContent = 'Copied ✓';
+          btn.textContent = t('Copied ✓');
           btn.classList.add('is-copied');
         } catch {
-          btn.textContent = 'Failed';
+          btn.textContent = t('Failed');
         }
         setTimeout(() => {
-          btn.textContent = 'Copy';
+          btn.textContent = t('Copy');
           btn.classList.remove('is-copied');
         }, 1400);
       });
@@ -267,7 +269,7 @@
     toDOM(view) {
       const btn = document.createElement('span');
       btn.className = `cm-lp-callout-fold${this.folded ? ' is-folded' : ''}`;
-      btn.title = this.folded ? 'Unfold' : 'Fold';
+      btn.title = t(this.folded ? 'Unfold' : 'Fold');
       btn.appendChild(svgIcon('chevron', 'cm-lp-callout-chevron'));
       btn.addEventListener('mousedown', (e) => {
         e.preventDefault();
@@ -796,10 +798,12 @@
     });
   }
 
-  function createEditor(parent, { onChange, onEscape, onOpenLink = () => {} }) {
+  function createEditor(parent, { onChange, onEscape, onOpenLink = () => {}, onMove = () => {} }) {
     const preview = new Compartment();
     const previewOn = [livePreview, blockPreview];
     const undoHistory = new Compartment();
+    const hint = new Compartment();
+    const hintText = () => placeholder(t('Start writing… it saves to your .md file.'));
     let mode = 'normal';
     let settling = null; // The line being held in place while the layout changes
 
@@ -812,7 +816,7 @@
           drawSelection(),
           EditorView.lineWrapping,
           markdown({ base: markdownLanguage }), // includes smart Enter for lists & tasks
-          placeholder('Start writing… it saves to your .md file.'),
+          hint.of(hintText()),
           EditorView.contentAttributes.of({ spellcheck: 'true' }),
           editorTheme,
           keymap.of([
@@ -827,10 +831,13 @@
           linkClicks(onOpenLink),
           EditorView.updateListener.of((u) => {
             if (u.docChanged && !u.transactions.some((tr) => tr.annotation(External))) onChange();
+            if (u.selectionSet) onMove();
           }),
         ],
       }),
     });
+
+    view.scrollDOM.addEventListener('scroll', () => onMove(), { passive: true });
 
     // Where a line sits on screen right now (real pixels, not estimates)
     function screenTop(pos) {
@@ -838,34 +845,48 @@
       return coords ? coords.top - view.scrollDOM.getBoundingClientRect().top : null;
     }
 
+    // The line at the top of the view, and how much of it is scrolled past.
+    // As a share of the line's height: a long paragraph keeps the same words at the top
+    function topLine() {
+      const pad = view.documentPadding.top;
+      const scrollTop = view.scrollDOM.scrollTop;
+      const line = view.lineBlockAtHeight(scrollTop - pad);
+      const before = screenTop(line.from);
+      const hidden = before !== null ? -before : scrollTop - pad - line.top;
+      return { from: line.from, share: line.height ? hidden / line.height : 0 };
+    }
+
+    function stopSettling() {
+      if (settling) clearTimeout(settling.timer);
+      settling = null;
+    }
+
     // Runs a change that alters line heights (mode, text size); the line at the top of the view stays there
     function keepTopLine(change) {
-      const pad = view.documentPadding.top;
       // Changes in quick succession (Ctrl + scroll) all hold the same line, so it doesn't drift
-      const hold = settling || (() => {
-        const scrollTop = view.scrollDOM.scrollTop;
-        const line = view.lineBlockAtHeight(scrollTop - pad);
-        const before = screenTop(line.from);
-        const hidden = before !== null ? -before : scrollTop - pad - line.top;
-        // As a share of the line's height: a long paragraph keeps the same words at the top
-        return { from: line.from, share: line.height ? hidden / line.height : 0 };
-      })();
-      if (hold.timer) clearTimeout(hold.timer);
-      settling = hold;
-
+      const hold = settling || topLine();
+      stopSettling();
       change();
+      settleOn(hold);
+    }
 
-      // Once layout settles, measure where the line really is on screen and nudge the scroll
-      // until it sits where it was. (Runs outside CodeMirror's measure cycle, where
-      // its own scroll anchoring would undo it.)
+    // Once layout settles, measure where the line really is on screen and nudge the scroll
+    // until it sits where it should. (Runs outside CodeMirror's measure cycle, where
+    // its own scroll anchoring would undo it.)
+    function settleOn(hold) {
+      settling = hold;
       let tries = 0;
       let steady = 0; // CodeMirror can still shift things after the first good reading
       const settle = () => {
         const now = screenTop(hold.from);
         const block = view.lineBlockAt(hold.from);
         const offset = hold.share * block.height;
-        if (now === null) {
-          view.scrollDOM.scrollTop = block.top + pad + offset;
+        if (hold.isTop) {
+          // The very top, including the margin above the first line
+          steady = view.scrollDOM.scrollTop === 0 ? steady + 1 : 0;
+          view.scrollDOM.scrollTop = 0;
+        } else if (now === null) {
+          view.scrollDOM.scrollTop = block.top + view.documentPadding.top + offset;
         } else if (Math.abs(now + offset) >= 1) {
           view.scrollDOM.scrollTop += now + offset;
           steady = 0;
@@ -902,8 +923,7 @@
 
       // A different note: fresh undo history (Ctrl+Z must not bring back the old note), back to the top
       loadDocument(text) {
-        if (settling) clearTimeout(settling.timer);
-        settling = null;
+        stopSettling();
         this.setContent(text);
         view.dispatch({ effects: undoHistory.reconfigure([]) });
         view.dispatch({ effects: undoHistory.reconfigure(history()), selection: EditorSelection.cursor(0) });
@@ -913,9 +933,49 @@
       hasFocus: () => view.hasFocus,
       focus: () => view.focus(),
 
-      focusEnd() {
-        view.focus();
+      // True while the note is on screen (not collapsed into the slim bar)
+      isShown: () => view.scrollDOM.clientHeight > 0,
+
+      goToTop() {
+        stopSettling();
+        view.dispatch({ selection: EditorSelection.cursor(0) });
+        view.scrollDOM.scrollTop = 0;
+        settleOn({ from: 0, share: 0, isTop: true }); // CodeMirror can put the old scroll back once
+      },
+
+      goToEnd() {
+        stopSettling();
         view.dispatch({ selection: EditorSelection.cursor(view.state.doc.length), scrollIntoView: true });
+      },
+
+      // Where you are in the note, to come back to later. By line number, so it survives a restart
+      getPlace() {
+        const { from, share } = settling || topLine();
+        return {
+          line: view.state.doc.lineAt(from).number,
+          share: Math.round(share * 1000) / 1000,
+          cursor: view.state.selection.main.head,
+        };
+      },
+
+      goToPlace({ line, share, cursor }) {
+        stopSettling();
+        const { doc } = view.state;
+        const clamp = (n, min, max) => Math.max(min, Math.min(max, Number(n) || 0));
+        view.dispatch({ selection: EditorSelection.cursor(clamp(cursor, 0, doc.length)) });
+        settleOn({ from: doc.line(clamp(line, 1, doc.lines)).from, share: Number(share) || 0 });
+      },
+
+      // After a language change: the empty-note hint and the buttons already on screen
+      refreshTexts() {
+        view.dispatch({ effects: hint.reconfigure(hintText()) });
+        parent.querySelectorAll('.cm-lp-codeblock-copy').forEach((btn) => {
+          btn.title = t('Copy block');
+          btn.textContent = t('Copy');
+        });
+        parent.querySelectorAll('.cm-lp-callout-fold').forEach((btn) => {
+          btn.title = t(btn.classList.contains('is-folded') ? 'Unfold' : 'Fold');
+        });
       },
 
       format: (action) => applyFormat(view, action),

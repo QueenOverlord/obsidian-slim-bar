@@ -1,9 +1,10 @@
 const fs = require('fs');
 const path = require('path');
 const { dialog, shell } = require('electron');
+const { t } = require('../i18n');
 
 const MAX_FAVORITES = 10;
-const FAVORITES_FULL_ERROR = `Up to ${MAX_FAVORITES} favorites. Remove one first.`;
+const favoritesFullError = () => t('Up to {max} favorites. Remove one first.', { max: MAX_FAVORITES });
 
 class VaultBridge {
   constructor(settingsStore, onExternalFileChange) {
@@ -33,7 +34,7 @@ class VaultBridge {
    */
   setNotePath(rawPath) {
     if (!rawPath || !rawPath.trim()) {
-      return { ok: false, error: 'Please select or enter a valid .md file path.' };
+      return { ok: false, error: t('Please select or enter a valid .md file path.') };
     }
     let cleanPath = rawPath.trim().replace(/^["']|["']$/g, '');
     if (!cleanPath.toLowerCase().endsWith('.md')) {
@@ -52,7 +53,7 @@ class VaultBridge {
       this.settingsStore.update({ activeNotePath: cleanPath });
       return { ok: true, path: cleanPath, note: this.readNote() };
     } catch (err) {
-      return { ok: false, error: `Cannot access or create file at that path: ${err.message}` };
+      return { ok: false, error: t('Cannot access or create file at that path: {message}', { message: err.message }) };
     }
   }
 
@@ -148,10 +149,10 @@ class VaultBridge {
     const currentPath = this.settingsStore.get('activeNotePath');
     const startDir = currentPath ? path.dirname(currentPath) : '';
     const result = await dialog.showOpenDialog(parentWindow, {
-      title: 'Select Your Single Obsidian Note (.md)',
+      title: t('Select Your Single Obsidian Note (.md)'),
       defaultPath: startDir && fs.existsSync(startDir) ? startDir : undefined,
-      buttonLabel: 'Select .md Note',
-      filters: [{ name: 'Markdown Note (*.md)', extensions: ['md'] }],
+      buttonLabel: t('Select .md Note'),
+      filters: [{ name: t('Markdown Note (*.md)'), extensions: ['md'] }],
       properties: ['openFile', 'promptToCreate'],
     });
 
@@ -192,7 +193,7 @@ class VaultBridge {
     const filePath = rawPath || this.resolveTargetNotePath();
     const favorites = this.settingsStore.get('favoriteNotes') || [];
     if (favorites.some((p) => this._pathKey(p) === this._pathKey(filePath))) return { ok: true };
-    if (this.isFavoritesFull()) return { ok: false, error: FAVORITES_FULL_ERROR };
+    if (this.isFavoritesFull()) return { ok: false, error: favoritesFullError() };
     this.settingsStore.update({ favoriteNotes: [...favorites, filePath] });
     return { ok: true };
   }
@@ -223,7 +224,7 @@ class VaultBridge {
 
   switchToFavorite(filePath) {
     if (!fs.existsSync(filePath)) {
-      return { ok: false, error: 'File not found. It may have been moved or renamed.' };
+      return { ok: false, error: t('File not found. It may have been moved or renamed.') };
     }
     return this.setNotePath(filePath);
   }
@@ -261,12 +262,12 @@ class VaultBridge {
     if (!text) return { ok: false };
     if (kind === 'url') {
       const url = /^www\./i.test(text) ? `https://${text}` : text;
-      if (!/^(https?:|mailto:|obsidian:)/i.test(url)) return { ok: false, error: 'Only web, mail and Obsidian links open' };
+      if (!/^(https?:|mailto:|obsidian:)/i.test(url)) return { ok: false, error: t('Only web, mail and Obsidian links open') };
       await shell.openExternal(url);
       return { ok: true };
     }
     const vault = this.findVaultRoot();
-    if (!vault) return { ok: false, error: 'This note is not inside an Obsidian vault' };
+    if (!vault) return { ok: false, error: t('This note is not inside an Obsidian vault') };
     const vaultName = encodeURIComponent(path.basename(vault));
     const uri =
       kind === 'tag'
@@ -322,4 +323,4 @@ class VaultBridge {
   }
 }
 
-module.exports = { VaultBridge, FAVORITES_FULL_ERROR };
+module.exports = { VaultBridge, favoritesFullError };

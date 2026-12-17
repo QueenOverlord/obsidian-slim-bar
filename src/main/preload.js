@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('slimBarAPI', {
   toggleExpand: (forceState) => ipcRenderer.invoke('window:toggle-expand', forceState),
   setOpacity: (opacity) => ipcRenderer.invoke('window:set-opacity', opacity),
   setFontSize: (size) => ipcRenderer.invoke('window:set-font-size', size),
+  saveNotePlace: (notePath, place) => ipcRenderer.send('note:save-place', notePath, place),
   minimizeOrHide: () => ipcRenderer.invoke('window:hide'),
   quitApp: () => ipcRenderer.invoke('window:quit'),
   quickCaptureDone: () => ipcRenderer.invoke('window:quick-capture-done'),
@@ -63,6 +64,12 @@ contextBridge.exposeInMainWorld('slimBarAPI', {
     const listener = () => callback();
     ipcRenderer.on('ui:focus-input', listener);
     return () => ipcRenderer.removeListener('ui:focus-input', listener);
+  },
+  // The note just came into view; keepPlace = it was only away for a moment (Quick capture)
+  onNoteOpened: (callback) => {
+    const listener = (_event, options) => callback(options || {});
+    ipcRenderer.on('ui:note-opened', listener);
+    return () => ipcRenderer.removeListener('ui:note-opened', listener);
   },
   onQuickCapture: (callback) => {
     const listener = () => callback();

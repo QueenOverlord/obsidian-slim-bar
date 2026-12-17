@@ -12,8 +12,9 @@ const {
   clipboard,
 } = require('electron');
 const { SettingsStore, DEFAULT_SETTINGS } = require('./settings-store');
-const { VaultBridge, FAVORITES_FULL_ERROR } = require('./vault-bridge');
+const { VaultBridge, favoritesFullError } = require('./vault-bridge');
 const { ThemeStore } = require('./theme-store');
+const { t, setLanguage, fromLocale, LANGUAGES } = require('../i18n');
 
 let mainWindow = null;
 let tray = null;
@@ -108,6 +109,10 @@ function createMainWindow() {
 
   // Clicking away from a Quick capture puts the window back, like Enter does
   mainWindow.on('blur', () => endQuickCapture());
+
+  mainWindow.on('restore', () => {
+    if (settingsStore.get('isExpanded')) noteOpened();
+  });
 
   mainWindow.on('moved', saveWindowBounds);
   mainWindow.on('resized', () => {
@@ -247,7 +252,7 @@ function togglePinState() {
   return nextPinned;
 }
 
-function setExpandedState(forceExpanded) {
+function setExpandedState(forceExpanded, { keepPlace = false } = {}) {
   if (!mainWindow) return false;
   const currentExpanded = settingsStore.get('isExpanded');
   const nextExpanded = typeof forceExpanded === 'boolean' ? forceExpanded : !currentExpanded;
@@ -274,8 +279,24 @@ function setExpandedState(forceExpanded) {
   }, 150);
 
   broadcastState();
+  if (nextExpanded && !currentExpanded) noteOpened({ keepPlace });
   updateTrayMenu();
   return nextExpanded;
+}
+
+// The note came into view: the window moves it to the top, the last spot or the end (see openPosition).
+// Not sent when the bar was already open behind another window, so the note stays where you were reading.
+function noteOpened(options = {}) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send('ui:note-opened', options);
+}
+
+// Shows the window; if it was hidden with the note open, that counts as opening the note
+function revealWindow() {
+  const wasHidden = !mainWindow.isVisible();
+  mainWindow.show();
+  if (mainWindow.isMinimized()) mainWindow.restore(); // the 'restore' event reports it
+  if (wasHidden && settingsStore.get('isExpanded')) noteOpened();
 }
 
 function broadcastState() {
@@ -290,11 +311,11 @@ function getFullStatePayload() {
     favorites: vaultBridge.listFavorites(),
     userThemes: themeStore.list(),
     themesDir: themeStore.dir,
-    hotkeyErrors,
+    hotkeyErrors: Object.fromEntries(Object.entries(hotkeyErrors).map(([key, text]) => [key, t(text)])),
   };
 }
 
-// What each global shortcut does, and the name shown in messages
+// What each global shortcut does, and the name shown in messages (errors are kept in English, translated when shown)
 const HOTKEY_LABELS = {
   universalHotkey: 'Open bar',
   quickCaptureHotkey: 'Quick capture',
@@ -320,8 +341,7 @@ function summonBar() {
   // Case 1: Window was hidden or in background -> Summon to front, expand, and focus!
   if (!wasVisible || !wasFocused) {
     keepWindowOnScreen();
-    mainWindow.show();
-    if (mainWindow.isMinimized()) mainWindow.restore();
+    revealWindow();
     applyPinState(Boolean(settingsStore.get('isPinned')));
     setExpandedState(true);
     mainWindow.focus();
@@ -371,7 +391,7 @@ function endQuickCapture() {
   if (wasHidden) {
     mainWindow.hide();
   } else if (wasExpanded) {
-    setExpandedState(true);
+    setExpandedState(true, { keepPlace: true });
   }
 }
 
@@ -405,11 +425,11 @@ function registerGlobalHotkeys() {
  * nothing is saved and the old shortcut keeps working.
  */
 function trySetHotkey(key, accelerator) {
-  if (!(key in HOTKEY_ACTIONS) || !accelerator) return { ok: false, error: 'Not a valid shortcut' };
+  if (!(key in HOTKEY_ACTIONS) || !accelerator) return { ok: false, error: t('Not a valid shortcut') };
 
   const settings = settingsStore.getAll();
   const clash = Object.keys(HOTKEY_ACTIONS).find((k) => k !== key && settings[k] === accelerator);
-  if (clash) return { ok: false, error: `Already used for ${HOTKEY_LABELS[clash]}` };
+  if (clash) return { ok: false, error: t('Already used for {name}', { name: t(HOTKEY_LABELS[clash]) }) };
 
   globalShortcut.unregisterAll();
   let isFree = false;
@@ -417,11 +437,11 @@ function trySetHotkey(key, accelerator) {
     isFree = globalShortcut.register(accelerator, () => {});
   } catch (err) {
     registerGlobalHotkeys();
-    return { ok: false, error: 'Not a valid shortcut' };
+    return { ok: false, error: t('Not a valid shortcut') };
   }
   if (!isFree) {
     registerGlobalHotkeys();
-    return { ok: false, error: 'Taken by another app' };
+    return { ok: false, error: t('Taken by another app') };
   }
 
   globalShortcut.unregister(accelerator);
@@ -435,10 +455,9 @@ function createSystemTray() {
   try {
     const icon = nativeImage.createFromDataURL(`data:image/png;base64,${TRAY_ICON_BASE64}`);
     tray = new Tray(icon);
-    tray.setToolTip('Obsidian Slim Bar — Press Universal Hotkey anytime');
     tray.on('click', () => {
       if (!mainWindow) return;
-      mainWindow.show();
+      revealWindow();
       mainWindow.focus();
     });
     updateTrayMenu();
@@ -450,23 +469,24 @@ function createSystemTray() {
 function updateTrayMenu() {
   if (!tray) return;
   const settings = settingsStore.getAll();
+  tray.setToolTip(t('Obsidian Slim Bar — press {hotkey} anytime', { hotkey: settings.universalHotkey }));
   const contextMenu = Menu.buildFromTemplate([
     {
-      label: `Open Bar (${settings.universalHotkey})`,
+      label: t('Open Bar ({hotkey})', { hotkey: settings.universalHotkey }),
       click: () => {
         if (!mainWindow) return;
-        mainWindow.show();
+        revealWindow();
         setExpandedState(true);
         mainWindow.focus();
         mainWindow.webContents.send('ui:focus-input');
       },
     },
     {
-      label: `Quick Capture (${settings.quickCaptureHotkey})`,
+      label: t('Quick Capture ({hotkey})', { hotkey: settings.quickCaptureHotkey }),
       click: () => toggleQuickCapture(),
     },
     {
-      label: settings.isExpanded ? 'Collapse to Slim Bar' : 'Show Slim Bar',
+      label: t(settings.isExpanded ? 'Collapse to Slim Bar' : 'Show Slim Bar'),
       click: () => {
         if (!mainWindow) return;
         mainWindow.show();
@@ -474,12 +494,12 @@ function updateTrayMenu() {
       },
     },
     {
-      label: settings.isPinned ? '✓ Pinned Always on Top' : 'Pin Always on Top',
+      label: t(settings.isPinned ? '✓ Pinned Always on Top' : 'Pin Always on Top'),
       accelerator: settings.hotkeyTogglePin,
       click: () => togglePinState(),
     },
     {
-      label: settings.openAtLogin ? '✓ Starts with Windows' : 'Start with Windows',
+      label: t(settings.openAtLogin ? '✓ Starts with Windows' : 'Start with Windows'),
       click: () => {
         const next = !settingsStore.get('openAtLogin');
         settingsStore.update({ openAtLogin: next });
@@ -490,12 +510,12 @@ function updateTrayMenu() {
     },
     { type: 'separator' },
     {
-      label: 'Open Note in Obsidian',
+      label: t('Open Note in Obsidian'),
       click: () => vaultBridge.openInObsidian(),
     },
     { type: 'separator' },
     {
-      label: 'Quit Completely',
+      label: t('Quit Completely'),
       click: () => app.quit(),
     },
   ]);
@@ -507,6 +527,7 @@ function setupIpcHandlers() {
 
   ipcMain.handle('settings:update', (_e, partial) => {
     const updated = settingsStore.update(partial);
+    if ('language' in partial) setLanguage(updated.language);
     if ('isPinned' in partial) applyPinState(Boolean(updated.isPinned));
     if ('openAtLogin' in partial) applyWindowsAutoStart(Boolean(updated.openAtLogin));
     if (Object.keys(HOTKEY_ACTIONS).some((key) => key in partial)) {
@@ -569,6 +590,14 @@ function setupIpcHandlers() {
     const fontSize = Math.max(10, Math.min(28, Math.round(Number(size)) || 14));
     settingsStore.update({ fontSize });
     return { fontSize };
+  });
+
+  // Last spot in each note. Kept for the 50 notes read most recently
+  ipcMain.on('note:save-place', (_e, notePath, place) => {
+    if (!notePath || !place) return;
+    const { [notePath]: _old, ...others } = settingsStore.get('notePlaces') || {};
+    const entries = [...Object.entries(others), [notePath, place]].slice(-50);
+    settingsStore.update({ notePlaces: Object.fromEntries(entries) });
   });
 
   ipcMain.handle('window:hide', () => {
@@ -650,7 +679,7 @@ function setupIpcHandlers() {
   // Pick any .md file: it becomes the active note and joins the favorites
   ipcMain.handle('favorites:browse-add', async () => {
     if (vaultBridge.isFavoritesFull()) {
-      return { ok: false, error: FAVORITES_FULL_ERROR, state: getFullStatePayload() };
+      return { ok: false, error: favoritesFullError(), state: getFullStatePayload() };
     }
     const res = await vaultBridge.browseNoteFile(mainWindow);
     if (!res.canceled && res.ok) vaultBridge.addFavorite(res.path);
@@ -677,8 +706,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => {
     if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.show();
+    revealWindow();
     mainWindow.focus();
   });
   app.whenReady().then(onReady);
@@ -687,6 +715,10 @@ if (!app.requestSingleInstanceLock()) {
 function onReady() {
   if (process.platform === 'win32') app.setAppUserModelId('com.keystone.obsidianslimbar');
   settingsStore = new SettingsStore();
+  if (!LANGUAGES.includes(settingsStore.get('language'))) {
+    settingsStore.update({ language: fromLocale(app.getPreferredSystemLanguages()[0] || app.getLocale()) });
+  }
+  setLanguage(settingsStore.get('language'));
   vaultBridge = new VaultBridge(settingsStore, (updatedNoteData) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('vault:external-update', updatedNoteData);
